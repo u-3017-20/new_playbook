@@ -1,0 +1,59 @@
+---
+- name: Configure the training site
+  hosts: ubuntu
+  become: true
+
+  vars:
+    app_name: Сайт Макара
+    root_dir: /var/www/makar-template-site
+    nginx_port: 8093
+
+    nginx_paths:
+      config: /etc/nginx/nginx.conf
+      logs: /var/log/nginx
+    site_directories:
+      - path: "{{ root_dir }}"
+        owner: root
+        group: root
+        mode: "0755"
+      - path: "{{ nginx_paths.logs }}"
+
+  tasks:
+    - name: Configure the site on Debian and Ubuntu
+      when: ansible_facts.os_family == "Debian"
+      block:
+        - name: Create the site and log directories
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: directory
+            owner: "{{ item.owner | default(omit) }}"
+            group: "{{ item.group | default(omit) }}"
+            mode: "{{ item.mode | default(omit) }}"
+          loop: "{{ site_directories }}"
+          loop_control:
+            label: "{{ item.path }}"
+
+        - name: Render the home page
+          ansible.builtin.template:
+            src: templates/index.html.j2
+            dest: "{{ root_dir }}/index.html"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Render the Nginx configuration
+          ansible.builtin.template:
+            src: templates/nginx.conf.j2
+            dest: "{{ nginx_paths.config }}"
+            owner: root
+            group: root
+            mode: "0644"
+            validate: /usr/sbin/nginx -t -c %s
+          notify: Nginx configuration updated
+
+  handlers:
+    - name: Reload the Nginx service
+      listen: Nginx configuration updated
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
